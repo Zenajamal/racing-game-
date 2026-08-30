@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>سباق الطريق المحترف - م.م زينة جمال</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Cairo', sans-serif; }
+        body { background-color: #121212; color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; }
+        #game-container { position: relative; width: 100%; max-width: 420px; height: 100vh; max-height: 750px; background-color: #222; box-shadow: 0 0 30px rgba(0, 0, 0, 0.9); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; }
+        #hud { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 10; pointer-events: none; }
+        .hud-row { display: flex; justify-content: space-between; background: rgba(0, 0, 0, 0.65); padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; backdrop-filter: blur(4px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .hud-row span { color: #ff69b4; }
+        #active-effects { display: flex; gap: 8px; justify-content: center; }
+        .effect-badge { font-size: 11px; padding: 3px 8px; border-radius: 12px; font-weight: 700; background: rgba(0,0,0,0.7); border: 1px solid #fff; }
+        canvas { width: 100%; height: 100%; display: block; }
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 15, 20, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 30; text-align: center; padding: 20px; }
+        .overlay h1 { color: #ff69b4; margin-bottom: 4px; font-size: 26px; font-weight: 900; }
+        .copyright { font-size: 13px; color: #50e3c2; font-weight: 700; margin-bottom: 12px; }
+        .overlay p { margin-bottom: 18px; font-size: 14px; color: #ccc; font-weight: 600; }
+        .form-group { margin-bottom: 15px; width: 100%; max-width: 260px; }
+        .form-group input { width: 100%; padding: 10px; border-radius: 8px; border: 2px solid #ff69b4; background: #111; color: #fff; font-size: 15px; text-align: center; outline: none; }
+        .btn { background: linear-gradient(45deg, #ff69b4, #ff1493); color: white; border: none; padding: 12px 30px; font-size: 16px; font-weight: 700; border-radius: 25px; cursor: pointer; margin: 5px; z-index: 40; }
+        .mode-select { display: flex; gap: 10px; margin-bottom: 15px; }
+        .mode-btn { background: #333; border: 2px solid #555; color: #fff; padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .mode-btn.active { border-color: #ff69b4; background: rgba(255, 105, 180, 0.2); color: #ff69b4; }
+        .leaderboard { width: 100%; max-width: 280px; background: rgba(0, 0, 0, 0.5); border-radius: 8px; padding: 10px; margin-bottom: 15px; border: 1px solid rgba(255, 255, 255, 0.1); }
+        .leaderboard h3 { font-size: 14px; color: #ff69b4; margin-bottom: 8px; }
+        .leaderboard ol { list-style: none; font-size: 12px; text-align: right; }
+        .leaderboard li { display: flex; justify-content: space-between; padding: 3px 0; }
+        #mobile-controls { position: absolute; bottom: 15px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 20px; z-index: 20; pointer-events: none; }
+        .touch-btn { width: 60px; height: 60px; background: rgba(255, 105, 180, 0.35); border: 2px solid #ff69b4; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 22px; color: white; pointer-events: auto; cursor: pointer; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="hud">
+        <div class="hud-row">
+            <div>اللاعب: <span id="ui-player-name">اللاعب 1</span></div>
+            <div>المسافة: <span id="ui-distance">0</span> م</div>
+            <div>المضاعف: <span id="ui-multiplier">1.0</span>x</div>
+        </div>
+        <div class="hud-row">
+            <div>الأفضل: <span id="ui-best">0</span> م</div>
+            <div id="turn-indicator" class="hidden" style="color: #50e3c2;">دور: اللاعب 1</div>
+        </div>
+        <div id="active-effects"></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-overlay" class="overlay">
+        <h1>سباق الطريق المحترف</h1>
+        <div class="copyright">تطوير: م.م زينة جمال</div>
+        <p>تجنب السيارات، اجمع القدرات، وحقق أعلى مسافة!</p>
+
+        <div class="mode-select">
+            <button id="mode-single" class="mode-btn active" type="button">فردي</button>
+            <button id="mode-two-player" class="mode-btn" type="button">لاعبين (بالتناوب)</button>
+        </div>
+
+        <div class="form-group" id="p1-input-group">
+            <input type="text" id="player1-name" placeholder="اسم اللاعب 1" maxlength="12" value="اللاعب 1">
+        </div>
+        <div class="form-group hidden" id="p2-input-group">
+            <input type="text" id="player2-name" placeholder="اسم اللاعب 2" maxlength="12" value="اللاعب 2">
+        </div>
+
+        <div class="leaderboard">
+            <h3>لوحة المتصدرين المحلية</h3>
+            <ol id="leaderboard-list"><li><span>-</span><span>0 م</span></li></ol>
+        </div>
+
+        <button id="start-btn" class="btn" type="button">ابدأ اللعب</button>
+    </div>
+
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 id="game-over-title" style="color: #ff4d4d;">انتهت الجولة!</h1>
+        <div class="copyright">حقوق اللعبة © م.م زينة جمال</div>
+        <p id="final-stats">المسافة: 0 م</p>
+
+        <div class="leaderboard">
+            <h3>لوحة المتصدرين</h3>
+            <ol id="game-over-leaderboard"><li><span>-</span><span>0 م</span></li></ol>
+        </div>
+
+        <button id="restart-btn" class="btn" type="button">إعادة اللعب</button>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="left-btn" class="touch-btn">➔</div>
+        <div id="right-btn" class="touch-btn">⬅</div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const AudioFX = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            playPickup() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.15);
+            },
+            playCrash() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(40, this.ctx.currentTime + 0.4);
+                gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.4);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.4);
+            },
+            playGameOver() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(100, this.ctx.currentTime + 0.6);
+                gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.6);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.6);
+            }
+        };
+
+        const LANES_COUNT = 3;
+        const INITIAL_SPEED = 240;
+        const SPEED_ACCELERATION = 6;
+        const MAX_SPEED = 650;
+        const MIN_VERTICAL_GAP = 320; // مسافة أمان رأسية بين أي سيارتين في نفس المسار
+        const PLAYER_TRANSITION_SPEED = 14;
+
+        const POWERUP_TYPES = {
+            SHIELD: { name: 'درع', color: '#00ffff', icon: '🛡️' },
+            SLOWMO: { name: 'بطيء زمني', color: '#ffcc00', icon: '⏳' },
+            BONUS: { name: 'نقاط', color: '#33ff33', icon: '⭐' }
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('game-container');
+
+        function resizeCanvas() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const uiPlayerName = document.getElementById('ui-player-name');
+        const uiDistance = document.getElementById('ui-distance');
+        const uiMultiplier = document.getElementById('ui-multiplier');
+        const uiBest = document.getElementById('ui-best');
+        const activeEffectsDiv = document.getElementById('active-effects');
+        const turnIndicator = document.getElementById('turn-indicator');
+        
+        const startOverlay = document.getElementById('start-overlay');
+        const gameOverOverlay = document.getElementById('game-over-overlay');
+        const gameOverTitle = document.getElementById('game-over-title');
+        const finalStats = document.getElementById('final-stats');
+        
+        const modeSingleBtn = document.getElementById('mode-single');
+        const modeTwoPlayerBtn = document.getElementById('mode-two-player');
+        const p1InputGroup = document.getElementById('p1-input-group');
+        const p2InputGroup = document.getElementById('p2-input-group');
+        const p1NameInput = document.getElementById('player1-name');
+        const p2NameInput = document.getElementById('player2-name');
+        
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const leftBtn = document.getElementById('left-btn');
+        const rightBtn = document.getElementById('right-btn');
+        
+        const leaderboardList = document.getElementById('leaderboard-list');
+        const gameOverLeaderboard = document.getElementById('game-over-leaderboard');
+
+        let gameMode = 'single';
+        let currentTurn = 1;
+        let player1Score = 0;
+        let player2Score = 0;
+
+        let animationFrameId = null;
+        let lastTime = 0;
+        let distance = 0;
+        let currentSpeed = INITIAL_SPEED;
+        let bestDistance = 0;
+        let isGameOver = false;
+        let isPlaying = false;
+        let roadLineOffset = 0;
+
+        let powerups = [];
+        let obstacles = [];
+        let hasShield = false;
+        let slowMoTimer = 0;
+
+        // نظام المسار الآمن المضمون (Strict Guaranteed Corridor System)
+        let safeLane = 1; // المسار المحرّم على السيارات التوليد فيه
+        let safeLaneTimer = 0;
+
+        const player = {
+            lane: 1,
+            x: 0,
+            y: 0,
+            targetX: 0,
+            width: 0,
+            height: 0,
+            color: '#ff69b4'
+        };
+
+        function getLaneX(laneIndex) {
+            const laneWidth = canvas.width / LANES_COUNT;
+            return laneIndex * laneWidth + laneWidth / 2;
+        }
+
+        function getLeaderboard() {
+            const data = localStorage.getItem('road_race_leaderboard');
+            return data ? JSON.parse(data) : [];
+        }
+
+        function saveScore(name, score) {
+            if (!name) name = 'مجهول';
+            let board = getLeaderboard();
+            board.push({ name: name, score: Math.floor(score) });
+            board.sort((a, b) => b.score - a.score);
+            board = board.slice(0, 5);
+            localStorage.setItem('road_race_leaderboard', JSON.stringify(board));
+            renderLeaderboards();
+        }
+
+        function renderLeaderboards() {
+            const board = getLeaderboard();
+            const renderList = (listElem) => {
+                listElem.innerHTML = '';
+                if (board.length === 0) {
+                    listElem.innerHTML = '<li><span>لا توجد نتائج</span><span>-</span></li>';
+                    return;
+                }
+                board.forEach(entry => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `<span>${entry.name}</span><span>${entry.score} م</span>`;
+                    listElem.appendChild(li);
+                });
+            };
+            renderList(leaderboardList);
+            renderList(gameOverLeaderboard);
+
+            if (board.length > 0) {
+                bestDistance = board[0].score;
+                uiBest.textContent = Math.floor(bestDistance);
+            }
+        }
+
+        function resetGame() {
+            distance = 0;
+            currentSpeed = INITIAL_SPEED;
+            obstacles = [];
+            powerups = [];
+            hasShield = false;
+            slowMoTimer = 0;
+            
+            safeLane = 1; // المسار الأوسط مفتوح وخالي
+            safeLaneTimer = 0;
+
+            player.lane = 1;
+            player.width = (canvas.width / LANES_COUNT) * 0.55;
+            player.height = player.width * 1.8;
+            player.x = getLaneX(player.lane);
+            player.targetX = player.x;
+            player.y = canvas.height - player.height - 30;
+
+            roadLineOffset = 0;
+            isGameOver = false;
+            
+            updateUI();
+        }
+
+        // محرك توليد عقبات متقدم يضمن استحالة إغلاق المسارات الثلاثة
+        function spawnTraffic(dt) {
+            safeLaneTimer += dt;
+            // تغيير المسار الآمن كل 2.5 ثانية بطريقة سلسة (ينتقل للمسار المجاور فقط)
+            if (safeLaneTimer > 2.5) {
+                safeLaneTimer = 0;
+                let candidates = [];
+                if (safeLane > 0) candidates.push(safeLane - 1);
+                if (safeLane < LANES_COUNT - 1) candidates.push(safeLane + 1);
+                safeLane = candidates[Math.floor(Math.random() * candidates.length)];
+            }
+
+            const laneWidth = canvas.width / LANES_COUNT;
+            const obstacleWidth = laneWidth * 0.55;
+            const obstacleHeight = obstacleWidth * 1.8;
+            const colors = ['#4a90e2', '#7ed321', '#f5a623', '#bd10e0', '#50e3c2'];
+
+            // محاولة التوليد في المسارات المسموحة فقط (باستثناء SafeLane)
+            for (let lane = 0; lane < LANES_COUNT; lane++) {
+                if (lane === safeLane) continue; // حظر قطعي لتوليد أي سيارة في المسار الآمن
+
+                // البحث عن أقرب سيارة في هذا المسار محددة بأعلى نقطة Y
+                let minYInLane = Infinity;
+                for (let obs of obstacles) {
+                    if (obs.lane === lane && obs.y < minYInLane) {
+                        minYInLane = obs.y;
+                    }
+                }
+
+                // لا نولد سيارة جديدة إلا إذا كانت المسافة الرأسية تضمن مروراً آكداً
+                if (minYInLane > MIN_VERTICAL_GAP) {
+                    // نسبة احتمالية للولادة لضمان التنوع وعدم التراصف المتصل
+                    if (Math.random() < 0.6) {
+                        obstacles.push({
+                            lane: lane,
+                            x: getLaneX(lane),
+                            y: -obstacleHeight - Math.random() * 50,
+                            width: obstacleWidth,
+                            height: obstacleHeight,
+                            color: colors[Math.floor(Math.random() * colors.length)]
+                        });
+                    }
+                }
+            }
+
+            // توليد المساعدات بشكل حاصري في المسار المفتوح SafeLane
+            if (Math.random() < 0.015) {
+                let minYInSafeLane = Infinity;
+                for (let p of powerups) {
+                    if (p.lane === safeLane && p.y < minYInSafeLane) {
+                        minYInSafeLane = p.y;
+                    }
+                }
+                if (minYInSafeLane > 250) {
+                    const pTypes = [POWERUP_TYPES.SHIELD, POWERUP_TYPES.SLOWMO, POWERUP_TYPES.BONUS];
+                    powerups.push({
+                        lane: safeLane,
+                        x: getLaneX(safeLane),
+                        y: -40,
+                        radius: 16,
+                        type: pTypes[Math.floor(Math.random() * pTypes.length)]
+                    });
+                }
+            }
+        }
+
+        function moveLeft() {
+            if (!isPlaying || isGameOver) return;
+            if (player.lane > 0) {
+                player.lane--;
+                player.targetX = getLaneX(player.lane);
+            }
+        }
+
+        function moveRight() {
+            if (!isPlaying || isGameOver) return;
+            if (player.lane < LANES_COUNT - 1) {
+                player.lane++;
+                player.targetX = getLaneX(player.lane);
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') moveLeft();
+            if (e.key === 'ArrowRight') moveRight();
+        });
+
+        leftBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); moveLeft(); });
+        rightBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); moveRight(); });
+
+        let touchStartX = 0;
+        canvas.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
+        canvas.addEventListener('touchend', (e) => {
+            const touchEndX = e.changedTouches[0].clientX;
+            const diffX = touchEndX - touchStartX;
+            if (Math.abs(diffX) > 30) {
+                if (diffX > 0) moveRight();
+                else moveLeft();
+            }
+        }, { passive: true });
+
+        function update(dt) {
+            let speedFactor = 1.0;
+            if (slowMoTimer > 0) {
+                slowMoTimer -= dt;
+                speedFactor = 0.5;
+                if (slowMoTimer < 0) slowMoTimer = 0;
+            }
+
+            if (currentSpeed < MAX_SPEED) {
+                currentSpeed += SPEED_ACCELERATION * dt;
+                if (currentSpeed > MAX_SPEED) currentSpeed = MAX_SPEED;
+            }
+
+            const effectiveSpeed = currentSpeed * speedFactor;
+            distance += (currentSpeed * dt) / 20;
+
+            player.x += (player.targetX - player.x) * PLAYER_TRANSITION_SPEED * dt;
+            roadLineOffset += effectiveSpeed * dt;
+            if (roadLineOffset >= 40) roadLineOffset %= 40;
+
+            // تشغيل محرك التوليد المستمر والآمن
+            spawnTraffic(dt);
+
+            for (let i = 0; i < obstacles.length; i++) {
+                const obs = obstacles[i];
+                obs.y += effectiveSpeed * dt;
+
+                if (checkCollision(player, obs)) {
+                    if (hasShield) {
+                        hasShield = false;
+                        AudioFX.playCrash();
+                        obstacles.splice(i, 1);
+                        i--;
+                        continue;
+                    } else {
+                        AudioFX.playCrash();
+                        endGame();
+                        return;
+                    }
+                }
+            }
+
+            for (let i = 0; i < powerups.length; i++) {
+                const p = powerups[i];
+                p.y += effectiveSpeed * dt;
+
+                const dist = Math.hypot(player.x - p.x, (player.y + player.height / 2) - p.y);
+                if (dist < player.width / 2 + p.radius) {
+                    AudioFX.playPickup();
+                    applyPowerup(p.type);
+                    powerups.splice(i, 1);
+                    i--;
+                }
+            }
+
+            // تنظيف العناصر خارج الشاشة السفلي
+            obstacles = obstacles.filter(obs => obs.y < canvas.height + 150);
+            powerups = powerups.filter(p => p.y < canvas.height + 150);
+
+            updateUI();
+        }
+
+        function applyPowerup(type) {
+            if (type === POWERUP_TYPES.SHIELD) hasShield = true;
+            else if (type === POWERUP_TYPES.SLOWMO) slowMoTimer = 3.0;
+            else if (type === POWERUP_TYPES.BONUS) distance += 50;
+        }
+
+        function checkCollision(p, o) {
+            const paddingX = p.width * 0.15;
+            const paddingY = p.height * 0.15;
+
+            const pLeft = p.x - p.width / 2 + paddingX;
+            const pRight = p.x + p.width / 2 - paddingX;
+            const pTop = p.y + paddingY;
+            const pBottom = p.y + p.height - paddingY;
+
+            const oLeft = o.x - o.width / 2 + paddingX;
+            const oRight = o.x + o.width / 2 - paddingX;
+            const oTop = o.y + paddingY;
+            const oBottom = o.y + o.height - paddingY;
+
+            return !(pRight < oLeft || pLeft > oRight || pBottom < oTop || pTop > oBottom);
+        }
+
+        function render() {
+            ctx.fillStyle = '#2c3e50';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const laneWidth = canvas.width / LANES_COUNT;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([20, 20]);
+            ctx.lineDashOffset = -roadLineOffset;
+
+            for (let i = 1; i < LANES_COUNT; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * laneWidth, 0);
+                ctx.lineTo(i * laneWidth, canvas.height);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            ctx.strokeStyle = '#f39c12';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(3, 0); ctx.lineTo(3, canvas.height);
+            ctx.moveTo(canvas.width - 3, 0); ctx.lineTo(canvas.width - 3, canvas.height);
+            ctx.stroke();
+
+            powerups.forEach(p => {
+                ctx.save();
+                ctx.fillStyle = p.type.color;
+                ctx.shadowColor = p.type.color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.font = '14px Cairo, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(p.type.icon, p.x, p.y);
+                ctx.restore();
+            });
+
+            obstacles.forEach(obs => drawCar(obs.x, obs.y, obs.width, obs.height, obs.color, false));
+            drawCar(player.x, player.y, player.width, player.height, player.color, true);
+
+            if (hasShield) {
+                ctx.save();
+                ctx.strokeStyle = '#00ffff';
+                ctx.lineWidth = 3;
+                ctx.shadowColor = '#00ffff';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(player.x, player.y + player.height / 2, player.height * 0.65, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawCar(x, y, width, height, mainColor, isPlayer) {
+            ctx.save();
+            ctx.translate(x - width / 2, y);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath();
+            ctx.roundRect(-2, 2, width + 4, height + 4, 8);
+            ctx.fill();
+
+            ctx.fillStyle = '#111';
+            ctx.fillRect(-3, height * 0.1, 5, height * 0.2);
+            ctx.fillRect(width - 2, height * 0.1, 5, height * 0.2);
+            ctx.fillRect(-3, height * 0.7, 5, height * 0.2);
+            ctx.fillRect(width - 2, height * 0.7, 5, height * 0.2);
+
+            ctx.fillStyle = mainColor;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, width, height, 8);
+            ctx.fill();
+
+            ctx.fillStyle = '#1a1a1a';
+            ctx.beginPath();
+            ctx.roundRect(width * 0.15, height * 0.25, width * 0.7, height * 0.45, 5);
+            ctx.fill();
+
+            ctx.fillStyle = '#87ceeb';
+            if (isPlayer) {
+                ctx.fillRect(width * 0.2, height * 0.28, width * 0.6, height * 0.12);
+                ctx.fillRect(width * 0.2, height * 0.58, width * 0.6, height * 0.08);
+                ctx.fillStyle = '#fff7c2';
+                ctx.fillRect(width * 0.1, 2, width * 0.25, 4);
+                ctx.fillRect(width * 0.65, 2, width * 0.25, 4);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(width * 0.42, 0, width * 0.16, height);
+            } else {
+                ctx.fillRect(width * 0.2, height * 0.55, width * 0.6, height * 0.12);
+                ctx.fillRect(width * 0.2, height * 0.28, width * 0.6, height * 0.08);
+                ctx.fillStyle = '#ff4d4d';
+                ctx.fillRect(width * 0.1, height - 6, width * 0.25, 4);
+                ctx.fillRect(width * 0.65, height - 6, width * 0.25, 4);
+            }
+
+            ctx.restore();
+        }
+
+        function gameLoop(timestamp) {
+            if (!isPlaying) return;
+
+            if (!lastTime) lastTime = timestamp;
+            let dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            if (dt > 0.1) dt = 0.1;
+
+            update(dt);
+            render();
+
+            if (!isGameOver) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function updateUI() {
+            const activeName = (gameMode === 'two-player') 
+                ? (currentTurn === 1 ? p1NameInput.value : p2NameInput.value)
+                : p1NameInput.value;
+
+            uiPlayerName.textContent = activeName || 'اللاعب';
+            uiDistance.textContent = Math.floor(distance);
+            uiMultiplier.textContent = (currentSpeed / INITIAL_SPEED).toFixed(1);
+
+            activeEffectsDiv.innerHTML = '';
+            if (hasShield) {
+                activeEffectsDiv.innerHTML += `<div class="effect-badge" style="color:#00ffff; border-color:#00ffff;">🛡️ درع حماية</div>`;
+            }
+            if (slowMoTimer > 0) {
+                activeEffectsDiv.innerHTML += `<div class="effect-badge" style="color:#ffcc00; border-color:#ffcc00;">⏳ تبطيء (${slowMoTimer.toFixed(1)}s)</div>`;
+            }
+        }
+
+        modeSingleBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            gameMode = 'single';
+            modeSingleBtn.classList.add('active');
+            modeTwoPlayerBtn.classList.remove('active');
+            p2InputGroup.classList.add('hidden');
+            turnIndicator.classList.add('hidden');
+        });
+
+        modeTwoPlayerBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            gameMode = 'two-player';
+            modeTwoPlayerBtn.classList.add('active');
+            modeSingleBtn.classList.remove('active');
+            p2InputGroup.classList.remove('hidden');
+            turnIndicator.classList.remove('hidden');
+        });
+
+        function startGame() {
+            AudioFX.init();
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+
+            resetGame();
+
+            isPlaying = true;
+            isGameOver = false;
+            lastTime = 0;
+
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+
+            if (gameMode === 'two-player') {
+                turnIndicator.classList.remove('hidden');
+                turnIndicator.textContent = `دور: ${currentTurn === 1 ? p1NameInput.value : p2NameInput.value}`;
+            } else {
+                turnIndicator.classList.add('hidden');
+            }
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            isGameOver = true;
+            isPlaying = false;
+
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+
+            AudioFX.playGameOver();
+
+            const p1Name = p1NameInput.value.trim() || 'اللاعب 1';
+            const p2Name = p2NameInput.value.trim() || 'اللاعب 2';
+            const finalScore = Math.floor(distance);
+
+            if (gameMode === 'single') {
+                saveScore(p1Name, finalScore);
+                gameOverTitle.textContent = 'انتهت اللعبة!';
+                finalStats.textContent = `${p1Name}: ${finalScore} متر`;
+                restartBtn.textContent = 'إعادة اللعب';
+            } else {
+                if (currentTurn === 1) {
+                    player1Score = finalScore;
+                    saveScore(p1Name, player1Score);
+                    currentTurn = 2;
+                    gameOverTitle.textContent = `انتهت جولة ${p1Name}!`;
+                    finalStats.textContent = `نتيجة ${p1Name}: ${player1Score} متر. الآن دور ${p2Name}!`;
+                    restartBtn.textContent = `ابدأ دور ${p2Name}`;
+                } else {
+                    player2Score = finalScore;
+                    saveScore(p2Name, player2Score);
+                    currentTurn = 1;
+                    
+                    let winnerText = '';
+                    if (player1Score > player2Score) winnerText = `الفائز: ${p1Name}! 🎉`;
+                    else if (player2Score > player1Score) winnerText = `الفائز: ${p2Name}! 🎉`;
+                    else winnerText = 'النتيجة تعادل!';
+
+                    gameOverTitle.textContent = 'انتهت المواجهة!';
+                    finalStats.textContent = `${p1Name}: ${player1Score}م | ${p2Name}: ${player2Score}م\n${winnerText}`;
+                    restartBtn.textContent = 'مواجهة جديدة';
+                }
+            }
+
+            renderLeaderboards();
+            gameOverOverlay.classList.remove('hidden');
+        }
+
+        startBtn.addEventListener('click', (e) => { e.preventDefault(); startGame(); });
+        restartBtn.addEventListener('click', (e) => { e.preventDefault(); startGame(); });
+
+        renderLeaderboards();
+    });
+</script>
+</body>
+</html>
